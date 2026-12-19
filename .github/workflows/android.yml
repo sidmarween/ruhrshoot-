@@ -33,7 +33,7 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Configure Android SDK
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "platforms;android-34" "build-tools;34.0.0"
           mkdir -p ~/.config/godot ~/.android
           test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
@@ -42,13 +42,14 @@ jobs:
           godot --headless --editor --import --path . 
           mkdir -p android/build
           unzip -oq ~/.local/share/godot/export_templates/4.4.1.stable/android_source.zip -d android/build
-          printf '4.4.1.stable\n' > android/.build_version
-          printf '4.4.1.stable\n' > android/build/.build_version
+          printf '4.4.1.stable.official\n' > android/.build_version
+          cp android/.build_version android/build/.build_version
+          touch android/build/.gdignore
           ls -la android/build
           chmod +x android/build/gradlew
           "$ANDROID_HOME/platform-tools/adb" start-server
           mkdir -p build
-          godot --verbose --headless --path . --export-debug Android build/Ruhrgebiet-XR-test.apk
+          godot --verbose --headless --editor --path . --export-debug Android build/Ruhrgebiet-XR-test.apk
           test -s build/Ruhrgebiet-XR-test.apk
       - uses: actions/upload-artifact@v4
         with:
