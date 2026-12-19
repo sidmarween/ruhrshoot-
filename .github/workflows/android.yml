@@ -42,7 +42,7 @@ jobs:
           godot --headless --editor --import --path . 
           mkdir -p android/build
           unzip -oq ~/.local/share/godot/export_templates/4.4.1.stable/android_source.zip -d android/build
-          printf '4.4.1.stable.official\n' > android/.build_version
+          printf '4.4.1.stable\n' > android/.build_version
           cp android/.build_version android/build/.build_version
           touch android/build/.gdignore
           ls -la android/build
