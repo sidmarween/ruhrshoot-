@@ -13,30 +13,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4.1
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Install Godot and templates
+      - name: Prepare CI image
         run: |
-          curl -fL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o godot.zip
-          unzip -q godot.zip
-          sudo install Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
-          curl -fL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz -o templates.zip
-          unzip -q templates.zip
-          mkdir -p ~/.local/share/godot/export_templates
-          mv templates ~/.local/share/godot/export_templates/4.4.1.stable
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - name: Configure Android SDK
-        run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "platforms;android-34" "build-tools;34.0.0"
-          mkdir -p ~/.config/godot ~/.android
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot ~/.android
+          if [ -d /root/.local/share/godot/export_templates/4.4.1.stable ]; then
+            cp -an /root/.local/share/godot/export_templates/4.4.1.stable ~/.local/share/godot/export_templates/ || true
+          fi
+          if [ -d /root/.config/godot ]; then
+            cp -an /root/.config/godot/. ~/.config/godot/ || true
+          fi
           test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
+          godot --version
       - name: Minimal independent Android smoke test
         run: |
           mkdir -p /tmp/android-smoke/build
