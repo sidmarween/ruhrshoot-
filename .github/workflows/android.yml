@@ -1,0 +1,46 @@
+name: Godot Android XR test build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'project.godot'
+      - 'main.gd'
+      - 'main.tscn'
+      - 'export_presets.cfg'
+      - '.github/workflows/android.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Godot and templates
+        run: |
+          curl -fL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o godot.zip
+          unzip -q godot.zip
+          sudo install Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz -o templates.zip
+          unzip -q templates.zip
+          mkdir -p ~/.local/share/godot/export_templates
+          mv templates ~/.local/share/godot/export_templates/4.4.1.stable
+      - name: Configure Android SDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          mkdir -p ~/.config/godot ~/.android
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
+      - name: Import and export
+        run: |
+          godot --headless --editor --import --path . 
+          mkdir -p build
+          godot --headless --path . --export-debug Android build/Ruhrgebiet-XR-test.apk
+          test -s build/Ruhrgebiet-XR-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ruhrgebiet-XR-test
+          path: build/Ruhrgebiet-XR-test.apk
