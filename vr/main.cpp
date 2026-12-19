@@ -17,11 +17,17 @@ struct V {float x,y,z;};
 static V rotate(XrQuaternionf q,V v){V u{q.x,q.y,q.z};V t{2*(u.y*v.z-u.z*v.y),2*(u.z*v.x-u.x*v.z),2*(u.x*v.y-u.y*v.x)};return {v.x+q.w*t.x+u.y*t.z-u.z*t.y,v.y+q.w*t.y+u.z*t.x-u.x*t.z,v.z+q.w*t.z+u.x*t.y-u.y*t.x};}
 static GLuint program,vao,vbo;
 static V walk{0,0,0}; static float yaw=0; 
+static V world(V p);
+struct Obstacle {float x,z,w,d;};
+static std::vector<Obstacle> obstacles;
+static bool blocked(float x,float z){if(fabsf(x)>48||fabsf(z)>58)return true;for(auto a:obstacles)if(x>a.x-.28f&&x<a.x+a.w+.28f&&z>a.z-.28f&&z<a.z+a.d+.28f)return true;return false;}
+static void movePlayer(float dx,float dz,V head){V p=world(head);if(!blocked(p.x+dx,p.z))walk.x+=dx;p=world(head);if(!blocked(p.x,p.z+dz))walk.z+=dz;}
 static XrPosef hands[2]; static bool handValid[2]{};
 static V world(V p){return {walk.x+cosf(yaw)*p.x+sinf(yaw)*p.z,p.y,walk.z-sinf(yaw)*p.x+cosf(yaw)*p.z};}
 static XrQuaternionf worldQ(XrQuaternionf q){float s=sinf(yaw/2),c=cosf(yaw/2);return {c*q.x+s*q.z,c*q.y+s*q.w,c*q.z-s*q.x,c*q.w-s*q.y};}
 
 static void setupScene(){
+ for(int i=-5;i<6;i++){float z=i*8.f;obstacles.push_back({-10,z,5,6});obstacles.push_back({5,z,5,6});}obstacles.push_back({-.8f,-4,1.6f,1.3f});
  const char* vs="#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 c; out vec3 col; void main(){gl_Position=vec4(p,1.0);col=c;}";
  const char* fs="#version 300 es\nprecision mediump float; in vec3 col; out vec4 color; void main(){color=vec4(col,1.0);}";
  GLuint a=glCreateShader(GL_VERTEX_SHADER),b=glCreateShader(GL_FRAGMENT_SHADER);glShaderSource(a,1,&vs,nullptr);glCompileShader(a);glShaderSource(b,1,&fs,nullptr);glCompileShader(b);program=glCreateProgram();glAttachShader(program,a);glAttachShader(program,b);glLinkProgram(program);glDeleteShader(a);glDeleteShader(b);glGenVertexArrays(1,&vao);glGenBuffers(1,&vbo);
@@ -85,7 +91,7 @@ void android_main(android_app* app){
  XrView views[2]={{XR_TYPE_VIEW},{XR_TYPE_VIEW}};XrViewLocateInfo vl{XR_TYPE_VIEW_LOCATE_INFO};vl.viewConfigurationType=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;vl.displayTime=fs.predictedDisplayTime;vl.space=space;XrViewState vs{XR_TYPE_VIEW_STATE};uint32_t vc=0;CHECK(xrLocateViews(session,&vl,&vs,2,&vc,views));
  XrActiveActionSet active{actions,XR_NULL_PATH};XrActionsSyncInfo sync{XR_TYPE_ACTIONS_SYNC_INFO};sync.countActiveActionSets=1;sync.activeActionSets=&active;
  if(xrSyncActions(session,&sync)==XR_SUCCESS){XrVector2f axes[2]{};for(int i=0;i<2;i++){XrActionStateGetInfo get{XR_TYPE_ACTION_STATE_GET_INFO};get.action=stick;get.subactionPath=hp[i];XrActionStateVector2f state{XR_TYPE_ACTION_STATE_VECTOR2F};if(xrGetActionStateVector2f(session,&get,&state)==XR_SUCCESS&&state.isActive)axes[i]=state.currentState;XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};handValid[i]=xrLocateSpace(handSpace[i],space,fs.predictedDisplayTime,&loc)==XR_SUCCESS&&(loc.locationFlags&XR_SPACE_LOCATION_POSITION_VALID_BIT)&&(loc.locationFlags&XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);if(handValid[i])hands[i]=loc.pose;}
- if(vc==2){V head{views[0].pose.position.x,0,views[0].pose.position.z};if(fabsf(axes[1].x)>.18f){V before=world(head);yaw-=2.617994f*axes[1].x*fminf(.05f,fs.predictedDisplayPeriod*1e-9f);V after=world(head);walk.x+=before.x-after.x;walk.z+=before.z-after.z;}V forward=rotate(worldQ(views[0].pose.orientation),{0,0,-1});float len=sqrtf(forward.x*forward.x+forward.z*forward.z);if(len>.01f){forward.x/=len;forward.z/=len;float dt=fminf(.05f,fs.predictedDisplayPeriod*1e-9f);float x=fabsf(axes[0].x)>.18f?axes[0].x:0,y=fabsf(axes[0].y)>.18f?axes[0].y:0;walk.x+=2*dt*(forward.x*y-forward.z*x);walk.z+=2*dt*(forward.z*y+forward.x*x);}}}
+ if(vc==2){V head{views[0].pose.position.x,0,views[0].pose.position.z};if(fabsf(axes[1].x)>.18f){V before=world(head);yaw-=2.617994f*axes[1].x*fminf(.05f,fs.predictedDisplayPeriod*1e-9f);V after=world(head);walk.x+=before.x-after.x;walk.z+=before.z-after.z;}V forward=rotate(worldQ(views[0].pose.orientation),{0,0,-1});float len=sqrtf(forward.x*forward.x+forward.z*forward.z);if(len>.01f){forward.x/=len;forward.z/=len;float dt=fminf(.05f,fs.predictedDisplayPeriod*1e-9f);float x=fabsf(axes[0].x)>.18f?axes[0].x:0,y=fabsf(axes[0].y)>.18f?axes[0].y:0;movePlayer(2*dt*(forward.x*y-forward.z*x),2*dt*(forward.z*y+forward.x*x),head);}}}
  else {handValid[0]=handValid[1]=false;}
  bool render=fs.shouldRender&&vc==2&&(vs.viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT);
  if(render)for(int i=0;i<2;i++){auto& e=eyes[i];uint32_t idx;XrSwapchainImageAcquireInfo ac{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};CHECK(xrAcquireSwapchainImage(e.chain,&ac,&idx));XrSwapchainImageWaitInfo sw{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};sw.timeout=XR_INFINITE_DURATION;CHECK(xrWaitSwapchainImage(e.chain,&sw));glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,e.images[idx].image,0);glViewport(0,0,e.w,e.h);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depths[i]);glEnable(GL_DEPTH_TEST);glClearColor(.35f,.48f,.62f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);scene(views[i]);glFlush();XrSwapchainImageReleaseInfo re{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};CHECK(xrReleaseSwapchainImage(e.chain,&re));pv[i].pose=views[i].pose;pv[i].fov=views[i].fov;pv[i].subImage.swapchain=e.chain;pv[i].subImage.imageRect.extent={e.w,e.h};}
