@@ -35,7 +35,9 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
           SDKMANAGER="$(find "$ANDROID_HOME" -name sdkmanager -type f | head -n 1)"
           test -n "$SDKMANAGER"
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          ls -la "$ANDROID_HOME/build-tools"
+          test -x "$ANDROID_HOME/build-tools/34.0.0/apksigner"
           godot --version
       - name: Minimal independent Android smoke test
         run: |
@@ -75,6 +77,8 @@ jobs:
           custom_template/debug=""
           custom_template/release=""
           gradle_build/use_gradle_build=false
+          gradle_build/target_sdk="34"
+          gradle_build/min_sdk="24"
           architectures/armeabi-v7a=false
           architectures/arm64-v8a=true
           architectures/x86=false
@@ -95,6 +99,7 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" start-server
           ls -l ~/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk
           godot --headless --editor --import --path /tmp/android-smoke
+          "$ANDROID_HOME/platform-tools/adb" start-server
           godot --verbose --headless --path /tmp/android-smoke --export-debug Android build/smoke.apk
           test -s /tmp/android-smoke/build/smoke.apk
       - uses: actions/upload-artifact@v4
