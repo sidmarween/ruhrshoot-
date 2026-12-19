@@ -37,6 +37,22 @@ jobs:
           mkdir -p ~/.config/godot ~/.android
           test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
+      - name: Isolate standard Android export (non-VR diagnostic)
+        run: |
+          cp export_presets.cfg /tmp/quest-presets.cfg
+          cp project.godot /tmp/quest-project.godot
+          sed -i 's|xr_features/xr_mode=1|xr_features/xr_mode=0|;s|gradle_build/use_gradle_build=true|gradle_build/use_gradle_build=false|' export_presets.cfg
+          sed -i 's|openxr/enabled=true|openxr/enabled=false|' project.godot
+          mkdir -p build
+          godot --headless --editor --import --path .
+          godot --verbose --headless --path . --export-debug Android build/Android-diagnostic.apk
+          test -s build/Android-diagnostic.apk
+          cp /tmp/quest-presets.cfg export_presets.cfg
+          cp /tmp/quest-project.godot project.godot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-diagnostic-NOT-VR
+          path: build/Android-diagnostic.apk
       - name: Import and export
         run: |
           godot --headless --editor --import --path . 
