@@ -7,8 +7,8 @@ android {
   applicationId 'de.marween.ruhrgebietxr'
   minSdk 29
   targetSdk 34
-  versionCode (System.getenv('GITHUB_RUN_NUMBER') ?: '17').toInteger()
-  versionName "0.2.${System.getenv('GITHUB_RUN_NUMBER') ?: '17'}"
+  versionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '18').toInteger()
+  versionName = "0.2.${System.getenv('GITHUB_RUN_NUMBER') ?: '18'}"
   ndk { abiFilters 'arm64-v8a' }
   externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared' } }
  }
