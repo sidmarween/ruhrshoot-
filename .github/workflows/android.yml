@@ -37,6 +37,70 @@ jobs:
           mkdir -p ~/.config/godot ~/.android
           test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
+      - name: Minimal independent Android smoke test
+        run: |
+          mkdir -p /tmp/android-smoke/build
+          cat > /tmp/android-smoke/project.godot <<'EOF'
+          config_version=5
+          [application]
+          config/name="Android Smoke Test"
+          run/main_scene="res://main.tscn"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          EOF
+          cat > /tmp/android-smoke/main.tscn <<'EOF'
+          [gd_scene format=3]
+          [node name="Main" type="Node2D"]
+          [node name="Label" type="Label" parent="."]
+          text="Android export OK"
+          EOF
+          cat > /tmp/android-smoke/export_presets.cfg <<'EOF'
+          [preset.0]
+          name="Android"
+          platform="Android"
+          runnable=true
+          advanced_options=false
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/smoke.apk"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+          script_export_mode=2
+          [preset.0.options]
+          custom_template/debug=""
+          custom_template/release=""
+          gradle_build/use_gradle_build=false
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          version/code=1
+          version/name="1.0"
+          package/unique_name="com.sidmarween.androidsmoke"
+          package/name="Android Smoke Test"
+          package/signed=true
+          keystore/debug=""
+          keystore/debug_user=""
+          keystore/debug_password=""
+          xr_features/xr_mode=0
+          EOF
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          ls -l ~/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk
+          godot --headless --editor --import --path /tmp/android-smoke
+          godot --verbose --headless --path /tmp/android-smoke --export-debug Android build/smoke.apk
+          test -s /tmp/android-smoke/build/smoke.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-smoke-test
+          path: /tmp/android-smoke/build/smoke.apk
       - name: Isolate standard Android export (non-VR diagnostic)
         run: |
           cp export_presets.cfg /tmp/quest-presets.cfg
