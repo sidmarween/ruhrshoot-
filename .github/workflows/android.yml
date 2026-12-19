@@ -43,8 +43,12 @@ jobs:
           mkdir -p android/build
           unzip -oq ~/.local/share/godot/export_templates/4.4.1.stable/android_source.zip -d android/build
           printf '4.4.1.stable\n' > android/.build_version
+          printf '4.4.1.stable\n' > android/build/.build_version
+          ls -la android/build
+          chmod +x android/build/gradlew
+          "$ANDROID_HOME/platform-tools/adb" start-server
           mkdir -p build
-          godot --headless --path . --export-debug Android build/Ruhrgebiet-XR-test.apk
+          godot --verbose --headless --path . --export-debug Android build/Ruhrgebiet-XR-test.apk
           test -s build/Ruhrgebiet-XR-test.apk
       - uses: actions/upload-artifact@v4
         with:
