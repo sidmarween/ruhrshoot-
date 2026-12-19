@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'de.marween.ruhrgebietxr'
+ compileSdk 34
+ ndkVersion '27.2.12479018'
+ defaultConfig {
+  applicationId 'de.marween.ruhrgebietxr'
+  minSdk 29
+  targetSdk 32
+  versionCode 1
+  versionName '0.1'
+  ndk { abiFilters 'arm64-v8a' }
+  externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared' } }
+ }
+ buildTypes { release { signingConfig signingConfigs.debug; minifyEnabled false } }
+ externalNativeBuild { cmake { path file('../../vr/CMakeLists.txt'); version '3.22.1' } }
+ buildFeatures { prefab true }
+}
+dependencies { implementation 'org.khronos.openxr:openxr_loader_for_android:1.1.54' }
