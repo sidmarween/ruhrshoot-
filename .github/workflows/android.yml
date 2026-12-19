@@ -40,6 +40,9 @@ jobs:
       - name: Import and export
         run: |
           godot --headless --editor --import --path . 
+          mkdir -p android/build
+          unzip -oq ~/.local/share/godot/export_templates/4.4.1.stable/android_source.zip -d android/build
+          printf '4.4.1.stable\n' > android/.build_version
           mkdir -p build
           godot --headless --path . --export-debug Android build/Ruhrgebiet-XR-test.apk
           test -s build/Ruhrgebiet-XR-test.apk
