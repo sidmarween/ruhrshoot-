@@ -10,6 +10,35 @@
 #include <cstring>
 #define CHECK(x) if(XR_FAILED(x)){__android_log_print(ANDROID_LOG_ERROR,"RuhrgebietXR","Failed: %s",#x);return;}
 struct Eye { XrSwapchain chain{}; int w{},h{}; std::vector<XrSwapchainImageOpenGLESKHR> images; };
+
+#include <cmath>
+struct V {float x,y,z;};
+static V rotate(XrQuaternionf q,V v){V u{q.x,q.y,q.z};V t{2*(u.y*v.z-u.z*v.y),2*(u.z*v.x-u.x*v.z),2*(u.x*v.y-u.y*v.x)};return {v.x+q.w*t.x+u.y*t.z-u.z*t.y,v.y+q.w*t.y+u.z*t.x-u.x*t.z,v.z+q.w*t.z+u.x*t.y-u.y*t.x};}
+static GLuint program,vao,vbo;
+static void setupScene(){
+ const char* vs="#version 300 es\nlayout(location=0) in vec3 p; layout(location=1) in vec3 c; out vec3 col; void main(){gl_Position=vec4(p,1.0);col=c;}";
+ const char* fs="#version 300 es\nprecision mediump float; in vec3 col; out vec4 color; void main(){color=vec4(col,1.0);}";
+ GLuint a=glCreateShader(GL_VERTEX_SHADER),b=glCreateShader(GL_FRAGMENT_SHADER);glShaderSource(a,1,&vs,nullptr);glCompileShader(a);glShaderSource(b,1,&fs,nullptr);glCompileShader(b);program=glCreateProgram();glAttachShader(program,a);glAttachShader(program,b);glLinkProgram(program);glDeleteShader(a);glDeleteShader(b);glGenVertexArrays(1,&vao);glGenBuffers(1,&vbo);
+}
+static void scene(const XrView& view){
+ std::vector<float> data;
+ auto q=view.pose.orientation;q.x=-q.x;q.y=-q.y;q.z=-q.z;
+ float l=tan(view.fov.angleLeft),r=tan(view.fov.angleRight),b=tan(view.fov.angleDown),t=tan(view.fov.angleUp);
+ auto cam=[&](V p){return rotate(q,{p.x-view.pose.position.x,p.y-view.pose.position.y,p.z-view.pose.position.z});};
+ auto tri=[&](V a,V b0,V c,V color){
+ std::vector<V> in={cam(a),cam(b0),cam(c)},out;
+ for(int i=0;i<3;i++){V p=in[i],n=in[(i+1)%3];bool ip=p.z<-.08f,in0=n.z<-.08f;if(ip)out.push_back(p);if(ip!=in0){float k=(-.08f-p.z)/(n.z-p.z);out.push_back({p.x+k*(n.x-p.x),p.y+k*(n.y-p.y),-.08f});}}
+ auto emit=[&](V p){float z=-p.z;data.insert(data.end(),{(2*p.x/z-r-l)/(r-l),(2*p.y/z-t-b)/(t-b),1.0f-.16f/z,color.x,color.y,color.z});};
+ for(size_t i=1;i+1<out.size();i++){emit(out[0]);emit(out[i]);emit(out[i+1]);}
+ };
+ auto quad=[&](V a,V b,V c,V d,V col){tri(a,b,c,col);tri(a,c,d,col);};
+ auto box=[&](float x,float y,float z,float w,float h,float d,V col){V p[8]={{x,y,z},{x+w,y,z},{x+w,y+h,z},{x,y+h,z},{x,y,z+d},{x+w,y,z+d},{x+w,y+h,z+d},{x,y+h,z+d}};int faces[6][4]={{0,1,2,3},{4,5,6,7},{0,4,7,3},{1,5,6,2},{3,2,6,7},{0,1,5,4}};for(int i=0;i<6;i++){float k=i==4?1.15f:(i==2||i==3?.72f:1.f);auto f=faces[i];quad(p[f[0]],p[f[1]],p[f[2]],p[f[3]],{col.x*k,col.y*k,col.z*k});}};
+ box(-50,-1.7,-60,100,.1,120,{.28,.32,.28});box(-3,-1.59,-60,6,.03,120,{.16,.17,.19});
+ for(int i=-5;i<6;i++){float z=i*8.f;box(-10,-1.55,z,5,5+(i&1)*2,6,{.55,.47,.38});box(5,-1.55,z,5,6,6,{.43,.48,.53});box(-.07,-1.55,z,.14,.02,3,{.85,.78,.5});for(int j=0;j<3;j++){box(-5.01f,-.5f+j*1.5f,z+.6f,.03,.8,1.2,{.12,.22,.28});box(4.98f,-.5f+j*1.5f,z+.6f,.03,.8,1.2,{.12,.22,.28});}}
+ box(-.8,-1.55,-4,1.6,1.1,1.3,{.45,.32,.18});
+ glUseProgram(program);glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,data.size()*sizeof(float),data.data(),GL_STREAM_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),nullptr);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));glDrawArrays(GL_TRIANGLES,0,data.size()/6);
+}
+
 void android_main(android_app* app){
  PFN_xrInitializeLoaderKHR init{};
  xrGetInstanceProcAddr(XR_NULL_HANDLE,"xrInitializeLoaderKHR",(PFN_xrVoidFunction*)&init);
@@ -31,7 +60,7 @@ void android_main(android_app* app){
  std::vector<XrViewConfigurationView> configs(count,{XR_TYPE_VIEW_CONFIGURATION_VIEW});CHECK(xrEnumerateViewConfigurationViews(instance,sys,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,count,&count,configs.data()));
  uint32_t nf=0;CHECK(xrEnumerateSwapchainFormats(session,0,&nf,nullptr));std::vector<int64_t> formats(nf);CHECK(xrEnumerateSwapchainFormats(session,nf,&nf,formats.data()));int64_t fmt=0;for(auto f:formats)if(f==GL_RGBA8||f==GL_SRGB8_ALPHA8){fmt=f;break;}if(!fmt)return;
  Eye eyes[2];for(int i=0;i<2;i++){auto& e=eyes[i];e.w=configs[i].recommendedImageRectWidth;e.h=configs[i].recommendedImageRectHeight;XrSwapchainCreateInfo s{XR_TYPE_SWAPCHAIN_CREATE_INFO};s.usageFlags=XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;s.format=fmt;s.sampleCount=1;s.width=e.w;s.height=e.h;s.faceCount=1;s.arraySize=1;s.mipCount=1;CHECK(xrCreateSwapchain(session,&s,&e.chain));uint32_t m=0;CHECK(xrEnumerateSwapchainImages(e.chain,0,&m,nullptr));e.images.resize(m,{XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR});CHECK(xrEnumerateSwapchainImages(e.chain,m,&m,(XrSwapchainImageBaseHeader*)e.images.data()));}
- GLuint fb;glGenFramebuffers(1,&fb);bool running=false,quit=false;
+ setupScene();GLuint fb;glGenFramebuffers(1,&fb);GLuint depths[2];glGenRenderbuffers(2,depths);for(int i=0;i<2;i++){glBindRenderbuffer(GL_RENDERBUFFER,depths[i]);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,eyes[i].w,eyes[i].h);}bool running=false,quit=false;
  while(!app->destroyRequested&&!quit){
  int events;android_poll_source* source;while(ALooper_pollOnce(running?0:20,nullptr,&events,(void**)&source)>=0){if(source)source->process(app,source);if(app->destroyRequested)break;}
  XrEventDataBuffer ev{XR_TYPE_EVENT_DATA_BUFFER};while(xrPollEvent(instance,&ev)==XR_SUCCESS){if(ev.type==XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED){auto st=((XrEventDataSessionStateChanged*)&ev)->state;if(st==XR_SESSION_STATE_READY){XrSessionBeginInfo b{XR_TYPE_SESSION_BEGIN_INFO};b.primaryViewConfigurationType=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;CHECK(xrBeginSession(session,&b));running=true;}if(st==XR_SESSION_STATE_STOPPING){running=false;xrEndSession(session);}if(st==XR_SESSION_STATE_EXITING||st==XR_SESSION_STATE_LOSS_PENDING)quit=true;}ev={XR_TYPE_EVENT_DATA_BUFFER};}
@@ -40,7 +69,7 @@ void android_main(android_app* app){
  XrCompositionLayerProjectionView pv[2]={{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW},{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};XrCompositionLayerProjection layer{XR_TYPE_COMPOSITION_LAYER_PROJECTION};layer.space=space;layer.viewCount=2;layer.views=pv;
  XrView views[2]={{XR_TYPE_VIEW},{XR_TYPE_VIEW}};XrViewLocateInfo vl{XR_TYPE_VIEW_LOCATE_INFO};vl.viewConfigurationType=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;vl.displayTime=fs.predictedDisplayTime;vl.space=space;XrViewState vs{XR_TYPE_VIEW_STATE};uint32_t vc=0;CHECK(xrLocateViews(session,&vl,&vs,2,&vc,views));
  bool render=fs.shouldRender&&vc==2&&(vs.viewStateFlags&XR_VIEW_STATE_ORIENTATION_VALID_BIT);
- if(render)for(int i=0;i<2;i++){auto& e=eyes[i];uint32_t idx;XrSwapchainImageAcquireInfo ac{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};CHECK(xrAcquireSwapchainImage(e.chain,&ac,&idx));XrSwapchainImageWaitInfo sw{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};sw.timeout=XR_INFINITE_DURATION;CHECK(xrWaitSwapchainImage(e.chain,&sw));glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,e.images[idx].image,0);glViewport(0,0,e.w,e.h);glClearColor(.08f,.18f,.24f,1);glClear(GL_COLOR_BUFFER_BIT);glEnable(GL_SCISSOR_TEST);glScissor(e.w/4,e.h/3,e.w/2,e.h/3);glClearColor(.15f,.65f,.35f,1);glClear(GL_COLOR_BUFFER_BIT);glDisable(GL_SCISSOR_TEST);glFlush();XrSwapchainImageReleaseInfo re{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};CHECK(xrReleaseSwapchainImage(e.chain,&re));pv[i].pose=views[i].pose;pv[i].fov=views[i].fov;pv[i].subImage.swapchain=e.chain;pv[i].subImage.imageRect.extent={e.w,e.h};}
+ if(render)for(int i=0;i<2;i++){auto& e=eyes[i];uint32_t idx;XrSwapchainImageAcquireInfo ac{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};CHECK(xrAcquireSwapchainImage(e.chain,&ac,&idx));XrSwapchainImageWaitInfo sw{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};sw.timeout=XR_INFINITE_DURATION;CHECK(xrWaitSwapchainImage(e.chain,&sw));glBindFramebuffer(GL_FRAMEBUFFER,fb);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,e.images[idx].image,0);glViewport(0,0,e.w,e.h);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depths[i]);glEnable(GL_DEPTH_TEST);glClearColor(.35f,.48f,.62f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);scene(views[i]);glFlush();XrSwapchainImageReleaseInfo re{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};CHECK(xrReleaseSwapchainImage(e.chain,&re));pv[i].pose=views[i].pose;pv[i].fov=views[i].fov;pv[i].subImage.swapchain=e.chain;pv[i].subImage.imageRect.extent={e.w,e.h};}
  const XrCompositionLayerBaseHeader* layers[]={ (const XrCompositionLayerBaseHeader*)&layer };XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};end.displayTime=fs.predictedDisplayTime;end.environmentBlendMode=XR_ENVIRONMENT_BLEND_MODE_OPAQUE;end.layerCount=render?1:0;end.layers=render?layers:nullptr;CHECK(xrEndFrame(session,&end));
  }
  xrDestroySession(session);xrDestroyInstance(instance);eglTerminate(d);
